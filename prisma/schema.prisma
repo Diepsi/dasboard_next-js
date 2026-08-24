@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  OPERATOR
+  VENDOR
+}
+
+enum ShipmentStatus {
+  PENDING
+  INBOUND
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+  DELAYED
+}
+
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum ImportType {
+  FIRST_MILE
+  MIDDLE_MILE
+  LAST_MILE
+  SLA_ALL
+  ISSUES
+}
+
+enum BatchStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role      @default(OPERATOR)
+  vendorId     String?
+  vendor       Vendor?   @relation(fields: [vendorId], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([role])
+}
+
+model Vendor {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  code      String     @unique
+  users     User[]
+  shipments Shipment[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Location {
+  id        String     @id @default(uuid())
+  code      String     @unique
+  name      String
+  latitude  Float?
+  longitude Float?
+  shipments Shipment[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Shipment {
+  id             String          @id @default(uuid())
+  trackingNumber String          @unique
+  vendorId       String
+  vendor         Vendor          @relation(fields: [vendorId], references: [id])
+  locationId     String?
+  location       Location?       @relation(fields: [locationId], references: [id])
+  originHub      String
+  destinationHub String
+  status         ShipmentStatus  @default(PENDING)
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  leadTimeDays   Int?
+  slaTargetDays  Int?
+  isDelayed      Boolean         @default(false)
+  hasAnomaly     Boolean         @default(false)
+  importBatchId  String?
+  importBatch    ImportBatch?    @relation(fields: [importBatchId], references: [id])
+  issues         ShipmentIssue[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([status])
+  @@index([trackingNumber])
+  @@index([isDelayed])
+  @@index([vendorId])
+  @@index([status, isDelayed])
+  @@index([createdAt])
+  @@index([vendorId, status])
+  @@index([originHub, destinationHub])
+  @@index([shippedAt])
+}
+
+model ShipmentIssue {
+  id          String      @id @default(uuid())
+  shipmentId  String
+  shipment    Shipment    @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  issueType   String
+  description String
+  status      IssueStatus @default(OPEN)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([status, createdAt])
+  @@index([shipmentId])
+}
+
+model ImportBatch {
+  id            String      @id @default(uuid())
+  filename      String
+  importType    ImportType  @default(SLA_ALL)
+  totalRows     Int         @default(0)
+  processedRows Int         @default(0)
+  status        BatchStatus @default(PENDING)
+  errorMessage  String?
+  shipments     Shipment[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([status, createdAt])
+}
